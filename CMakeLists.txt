@@ -12,7 +12,7 @@
 #------------------------------------------------------------------------------#
 # Project settings
 #------------------------------------------------------------------------------#
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.22)
 
 project(Cabana LANGUAGES CXX)
 set(PROJECT_VERSION "0.8.0")
@@ -39,7 +39,8 @@ list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake)
 # Dependencies
 #------------------------------------------------------------------------------#
 # find kokkos
-find_package(Kokkos 4.1 REQUIRED)
+set(Cabana_KOKKOS_VERSION_RANGE "5.3.1...<6")
+find_package(Kokkos ${Cabana_KOKKOS_VERSION_RANGE} REQUIRED CONFIG)
 
 # set supported kokkos devices
 set(CABANA_SUPPORTED_DEVICES SERIAL THREADS OPENMP CUDA HIP SYCL OPENMPTARGET)
