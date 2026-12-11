@@ -26,351 +26,7 @@
 #include <cstdlib>
 #include <string>
 #include <type_traits>
-
-//---------------------------------------------------------------------------//
-namespace Kokkos
-{
-//---------------------------------------------------------------------------//
-//! Cabana Slice layout.
-template <int SOASTRIDE, int VLEN, int DIM0 = 0, int DIM1 = 0, int DIM2 = 0,
-          int DIM3 = 0, int DIM4 = 0, int DIM5 = 0>
-struct LayoutCabanaSlice
-{
-    //! Slice array layout.
-    typedef LayoutCabanaSlice array_layout;
-    //! Slice is extent constructible.
-    enum
-    {
-        is_extent_constructible = true
-    };
-
-    //! Slice SoA stride.
-    static constexpr int Stride = SOASTRIDE;
-    //! Slice vectorlength.
-    static constexpr int VectorLength = VLEN;
-    //! Slice zeroth dimension size.
-    static constexpr int D0 = DIM0;
-    //! Slice first dimension size.
-    static constexpr int D1 = DIM1;
-    //! Slice second dimension size.
-    static constexpr int D2 = DIM2;
-    //! Slice third dimension size.
-    static constexpr int D3 = DIM3;
-    //! Slice fourth dimension size.
-    static constexpr int D4 = DIM4;
-    //! Slice fifth dimension size.
-    static constexpr int D5 = DIM5;
-
-    //! Slice dimension.
-    size_t dimension[ARRAY_LAYOUT_MAX_RANK];
-
-    //! Const copy constructor.
-    LayoutCabanaSlice( LayoutCabanaSlice const& ) = default;
-    //! Copy constructor.
-    LayoutCabanaSlice( LayoutCabanaSlice&& ) = default;
-    //! Const assignment operator.
-    LayoutCabanaSlice& operator=( LayoutCabanaSlice const& ) = default;
-    //! Assignment operator.
-    LayoutCabanaSlice& operator=( LayoutCabanaSlice&& ) = default;
-
-    //! Constructor.
-    KOKKOS_INLINE_FUNCTION
-    explicit constexpr LayoutCabanaSlice( size_t num_soa = 0,
-                                          size_t vector_length = VectorLength,
-                                          size_t d0 = D0, size_t d1 = D1,
-                                          size_t d2 = D2, size_t d3 = D3,
-                                          size_t d4 = D4, size_t d5 = D5 )
-        : dimension{ num_soa, vector_length, d0, d1, d2, d3, d4, d5 }
-    {
-    }
-};
-
-//---------------------------------------------------------------------------//
-namespace Impl
-{
-//! \cond Impl
-
-//---------------------------------------------------------------------------//
-// View offset of LayoutCabanaSlice.
-template <class Dimension, int... LayoutDims>
-struct ViewOffset<Dimension, Kokkos::LayoutCabanaSlice<LayoutDims...>, void>
-{
-  public:
-    using is_mapping_plugin = std::true_type;
-    using is_regular = std::true_type;
-
-    typedef size_t size_type;
-    typedef Dimension dimension_type;
-    typedef Kokkos::LayoutCabanaSlice<LayoutDims...> array_layout;
-
-    static constexpr int Stride = array_layout::Stride;
-    static constexpr int VectorLength = array_layout::VectorLength;
-    static constexpr int D0 = array_layout::D0;
-    static constexpr int D1 = array_layout::D1;
-    static constexpr int D2 = array_layout::D2;
-    static constexpr int D3 = array_layout::D3;
-    static constexpr int D4 = array_layout::D4;
-    static constexpr int D5 = array_layout::D5;
-
-    dimension_type m_dim;
-
-    //----------------------------------------
-
-    // rank 1
-    template <typename S>
-    KOKKOS_INLINE_FUNCTION constexpr size_type operator()( S const& s ) const
-    {
-        return Stride * s;
-    }
-
-    // rank 2
-    template <typename S, typename A>
-    KOKKOS_INLINE_FUNCTION constexpr size_type operator()( S const& s,
-                                                           A const& a ) const
-    {
-        return Stride * s + a;
-    }
-
-    // rank 3
-    template <typename S, typename A, typename I0>
-    KOKKOS_INLINE_FUNCTION constexpr size_type
-    operator()( S const& s, A const& a, I0 const& i0 ) const
-    {
-        return Stride * s + a + VectorLength * i0;
-    }
-
-    // rank 4
-    template <typename S, typename A, typename I0, typename I1>
-    KOKKOS_INLINE_FUNCTION constexpr size_type
-    operator()( S const& s, A const& a, I0 const& i0, I1 const& i1 ) const
-    {
-        return Stride * s + a + VectorLength * ( i1 + D1 * i0 );
-    }
-
-    // rank 5
-    template <typename S, typename A, typename I0, typename I1, typename I2>
-    KOKKOS_INLINE_FUNCTION constexpr size_type
-    operator()( S const& s, A const& a, I0 const& i0, I1 const& i1,
-                I2 const& i2 ) const
-    {
-        return Stride * s + a + VectorLength * ( i2 + D2 * ( i1 + D1 * i0 ) );
-    }
-
-    // rank 6
-    template <typename S, typename A, typename I0, typename I1, typename I2,
-              typename I3>
-    KOKKOS_INLINE_FUNCTION constexpr size_type
-    operator()( S const& s, A const& a, I0 const& i0, I1 const& i1,
-                I2 const& i2, I3 const& i3 ) const
-    {
-        return Stride * s + a +
-               VectorLength * ( i3 + D3 * i2 + D2 * ( i1 + D1 * i0 ) );
-    }
-
-    // rank 7
-    template <typename S, typename A, typename I0, typename I1, typename I2,
-              typename I3, typename I4>
-    KOKKOS_INLINE_FUNCTION constexpr size_type
-    operator()( S const& s, A const& a, I0 const& i0, I1 const& i1,
-                I2 const& i2, I3 const& i3, I4 const& i4 ) const
-    {
-        return Stride * s + a +
-               VectorLength *
-                   ( i4 + D4 * ( i3 + D3 * i2 + D2 * ( i1 + D1 * i0 ) ) );
-    }
-
-    // rank 8
-    template <typename S, typename A, typename I0, typename I1, typename I2,
-              typename I3, typename I4, typename I5>
-    KOKKOS_INLINE_FUNCTION constexpr size_type
-    operator()( S const& s, A const& a, I0 const& i0, I1 const& i1,
-                I2 const& i2, I3 const& i3, I4 const& i4, I5 const& i5 ) const
-    {
-        return Stride * s + a +
-               VectorLength *
-                   ( i5 + D5 * ( i4 + D4 * ( i3 + D3 * i2 +
-                                             D2 * ( i1 + D1 * i0 ) ) ) );
-    }
-
-    //----------------------------------------
-
-    KOKKOS_INLINE_FUNCTION
-    constexpr array_layout layout() const { return array_layout( m_dim.N0 ); }
-
-    KOKKOS_INLINE_FUNCTION constexpr size_type dimension_0() const
-    {
-        return m_dim.N0;
-    }
-    KOKKOS_INLINE_FUNCTION constexpr size_type dimension_1() const
-    {
-        return m_dim.N1;
-    }
-    KOKKOS_INLINE_FUNCTION constexpr size_type dimension_2() const
-    {
-        return m_dim.N2;
-    }
-    KOKKOS_INLINE_FUNCTION constexpr size_type dimension_3() const
-    {
-        return m_dim.N3;
-    }
-    KOKKOS_INLINE_FUNCTION constexpr size_type dimension_4() const
-    {
-        return m_dim.N4;
-    }
-    KOKKOS_INLINE_FUNCTION constexpr size_type dimension_5() const
-    {
-        return m_dim.N5;
-    }
-    KOKKOS_INLINE_FUNCTION constexpr size_type dimension_6() const
-    {
-        return m_dim.N6;
-    }
-    KOKKOS_INLINE_FUNCTION constexpr size_type dimension_7() const
-    {
-        return m_dim.N7;
-    }
-
-    /* Cardinality of the domain index space */
-    KOKKOS_INLINE_FUNCTION
-    constexpr size_type size() const
-    {
-        return m_dim.N0 * m_dim.N1 * m_dim.N2 * m_dim.N3 * m_dim.N4 * m_dim.N5 *
-               m_dim.N6 * m_dim.N7;
-    }
-
-    /* Span of the range space, largest stride * dimension */
-    KOKKOS_INLINE_FUNCTION
-    constexpr size_type span() const { return m_dim.N0 * Stride; }
-
-    KOKKOS_INLINE_FUNCTION constexpr bool span_is_contiguous() const
-    {
-        return span() == size();
-    }
-
-    /* Strides of dimensions */
-    KOKKOS_INLINE_FUNCTION constexpr size_type stride_0() const
-    {
-        return Stride;
-    }
-
-    KOKKOS_INLINE_FUNCTION constexpr size_type stride_1() const { return 1; }
-
-    KOKKOS_INLINE_FUNCTION constexpr size_type stride_2() const
-    {
-        return m_dim.N7 * m_dim.N6 * m_dim.N5 * m_dim.N4 * m_dim.N3 *
-               VectorLength;
-    }
-
-    KOKKOS_INLINE_FUNCTION constexpr size_type stride_3() const
-    {
-        return m_dim.N7 * m_dim.N6 * m_dim.N5 * m_dim.N4 * VectorLength;
-    }
-
-    KOKKOS_INLINE_FUNCTION constexpr size_type stride_4() const
-    {
-        return m_dim.N7 * m_dim.N6 * m_dim.N5 * VectorLength;
-    }
-
-    KOKKOS_INLINE_FUNCTION constexpr size_type stride_5() const
-    {
-        return m_dim.N7 * m_dim.N6 * VectorLength;
-    }
-
-    KOKKOS_INLINE_FUNCTION constexpr size_type stride_6() const
-    {
-        return m_dim.N7 * VectorLength;
-    }
-
-    KOKKOS_INLINE_FUNCTION constexpr size_type stride_7() const
-    {
-        return VectorLength;
-    }
-
-    // Stride with [ rank ] value is the total length
-    template <typename iType>
-    KOKKOS_INLINE_FUNCTION void stride( iType* const s ) const
-    {
-        if ( 0 < dimension_type::rank )
-        {
-            s[0] = stride_0();
-        }
-        if ( 1 < dimension_type::rank )
-        {
-            s[1] = stride_1();
-        }
-        if ( 2 < dimension_type::rank )
-        {
-            s[2] = stride_2();
-        }
-        if ( 3 < dimension_type::rank )
-        {
-            s[3] = stride_3();
-        }
-        if ( 4 < dimension_type::rank )
-        {
-            s[4] = stride_4();
-        }
-        if ( 5 < dimension_type::rank )
-        {
-            s[5] = stride_5();
-        }
-        if ( 6 < dimension_type::rank )
-        {
-            s[6] = stride_6();
-        }
-        if ( 7 < dimension_type::rank )
-        {
-            s[7] = stride_7();
-        }
-        s[dimension_type::rank] = span();
-    }
-
-    //----------------------------------------
-
-    ViewOffset() = default;
-    ViewOffset( const ViewOffset& ) = default;
-    ViewOffset& operator=( const ViewOffset& ) = default;
-
-    KOKKOS_INLINE_FUNCTION
-    constexpr ViewOffset( std::integral_constant<unsigned, 0> const&,
-                          Kokkos::LayoutCabanaSlice<LayoutDims...> const& rhs )
-        : m_dim( rhs.dimension[0], rhs.dimension[1], rhs.dimension[2],
-                 rhs.dimension[3], rhs.dimension[4], rhs.dimension[5],
-                 rhs.dimension[6], rhs.dimension[7] )
-    {
-    }
-
-    template <class DimRHS, class LayoutRHS>
-    KOKKOS_INLINE_FUNCTION constexpr ViewOffset(
-        const ViewOffset<DimRHS, LayoutRHS, void>& rhs )
-        : m_dim( rhs.m_dim.N0, rhs.m_dim.N1, rhs.m_dim.N2, rhs.m_dim.N3,
-                 rhs.m_dim.N4, rhs.m_dim.N5, rhs.m_dim.N6, rhs.m_dim.N7 )
-    {
-        static_assert( int( DimRHS::rank ) == int( dimension_type::rank ),
-                       "ViewOffset assignment requires equal rank" );
-    }
-
-    //----------------------------------------
-    // Subview construction
-
-    template <class DimRHS, class LayoutRHS>
-    KOKKOS_INLINE_FUNCTION constexpr ViewOffset(
-        const ViewOffset<DimRHS, LayoutRHS, void>&,
-        const SubviewExtents<DimRHS::rank, dimension_type::rank>& sub )
-        : m_dim( sub.range_extent( 0 ), sub.range_extent( 1 ),
-                 sub.range_extent( 2 ), sub.range_extent( 3 ),
-                 sub.range_extent( 4 ), sub.range_extent( 5 ),
-                 sub.range_extent( 6 ), sub.range_extent( 7 ) )
-    {
-    }
-};
-
-//---------------------------------------------------------------------------//
-
-//! \endcond
-} // namespace Impl
-
-} // end namespace Kokkos
+#include <utility>
 
 //---------------------------------------------------------------------------//
 namespace Cabana
@@ -379,113 +35,125 @@ namespace Impl
 {
 //! \cond Impl
 
-//---------------------------------------------------------------------------//
-// Given a tuple member type T of the given rank get the Kokkos view
-// data layout parameters. The tuple index effectively introduces 2 new
-// dimensions to the problem on top of the member dimensions - one for the
-// struct index and one for the vector index.
-template <typename T, std::size_t Rank, int VectorLength, int Stride>
-struct KokkosDataTypeImpl;
+// The SoA block and lane dimensions precede the member dimensions in the View.
+template <class T, std::size_t Rank, int VectorLength>
+struct KokkosDataType;
 
-// Rank-0
-template <typename T, int VectorLength, int Stride>
-struct KokkosDataTypeImpl<T, 0, VectorLength, Stride>
+template <class T, int VectorLength>
+struct KokkosDataType<T, 0, VectorLength>
 {
-    using value_type = typename std::remove_all_extents<T>::type;
-    using data_type = value_type* [VectorLength];
-    using cabana_layout = Kokkos::LayoutCabanaSlice<Stride, VectorLength>;
-
-    inline static cabana_layout createLayout( const std::size_t num_soa )
-    {
-        return cabana_layout( num_soa );
-    }
+    using type = T* [VectorLength];
 };
 
-// Rank-1
-template <typename T, int VectorLength, int Stride>
-struct KokkosDataTypeImpl<T, 1, VectorLength, Stride>
+template <class T, std::size_t D0, int VectorLength>
+struct KokkosDataType<T[D0], 1, VectorLength>
 {
-    using value_type = typename std::remove_all_extents<T>::type;
-    static constexpr std::size_t D0 = std::extent<T, 0>::value;
-    using data_type = value_type* [VectorLength][D0];
-    using cabana_layout = Kokkos::LayoutCabanaSlice<Stride, VectorLength, D0>;
-
-    inline static cabana_layout createLayout( const std::size_t num_soa )
-    {
-        return cabana_layout( num_soa );
-    }
+    using type = T* [VectorLength][D0];
 };
 
-// Rank-2
-template <typename T, int VectorLength, int Stride>
-struct KokkosDataTypeImpl<T, 2, VectorLength, Stride>
+template <class T, std::size_t D0, std::size_t D1, int VectorLength>
+struct KokkosDataType<T[D0][D1], 2, VectorLength>
 {
-    using value_type = typename std::remove_all_extents<T>::type;
-    static constexpr std::size_t D0 = std::extent<T, 0>::value;
-    static constexpr std::size_t D1 = std::extent<T, 1>::value;
-    using data_type = value_type* [VectorLength][D0][D1];
-    using cabana_layout =
-        Kokkos::LayoutCabanaSlice<Stride, VectorLength, D0, D1>;
-
-    inline static cabana_layout createLayout( const std::size_t num_soa )
-    {
-        return cabana_layout( num_soa );
-    }
+    using type = T* [VectorLength][D0][D1];
 };
 
-// Rank-3
-template <typename T, int VectorLength, int Stride>
-struct KokkosDataTypeImpl<T, 3, VectorLength, Stride>
+template <class T, std::size_t D0, std::size_t D1, std::size_t D2,
+          int VectorLength>
+struct KokkosDataType<T[D0][D1][D2], 3, VectorLength>
 {
-    using value_type = typename std::remove_all_extents<T>::type;
-    static constexpr std::size_t D0 = std::extent<T, 0>::value;
-    static constexpr std::size_t D1 = std::extent<T, 1>::value;
-    static constexpr std::size_t D2 = std::extent<T, 2>::value;
-    using data_type = value_type* [VectorLength][D0][D1][D2];
-    using cabana_layout =
-        Kokkos::LayoutCabanaSlice<Stride, VectorLength, D0, D1, D2>;
-
-    inline static cabana_layout createLayout( const std::size_t num_soa )
-    {
-        return cabana_layout( num_soa );
-    }
+    using type = T* [VectorLength][D0][D1][D2];
 };
 
-// Data type specialization.
-template <typename T, int VectorLength, int Stride>
-struct KokkosDataType
-{
-    using kokkos_data_type =
-        KokkosDataTypeImpl<T, std::rank<T>::value, VectorLength, Stride>;
-    using data_type = typename kokkos_data_type::data_type;
-    using cabana_layout = typename kokkos_data_type::cabana_layout;
-
-    inline static cabana_layout createLayout( const std::size_t num_soa )
-    {
-        return kokkos_data_type::createLayout( num_soa );
-    }
-};
-
-//---------------------------------------------------------------------------//
-// Kokkos view wrapper for tuple members
-template <typename T, int VectorLength, int Stride,
-          typename std::enable_if<
-              Impl::IsVectorLengthValid<VectorLength>::value, int>::type = 0>
+template <
+    class T, int VectorLength, int Stride,
+    std::enable_if_t<Impl::IsVectorLengthValid<VectorLength>::value, int> = 0>
 struct KokkosViewWrapper
 {
     using data_type =
-        typename KokkosDataType<T, VectorLength, Stride>::data_type;
+        typename KokkosDataType<T, std::rank_v<T>, VectorLength>::type;
+    using array_layout = Kokkos::LayoutStride;
 
-    using cabana_layout =
-        typename KokkosDataType<T, VectorLength, Stride>::cabana_layout;
+    using axes = std::make_index_sequence<std::rank_v<T>>;
+    static constexpr std::size_t view_rank = std::rank_v<T> + 2;
 
-    inline static cabana_layout createLayout( const std::size_t num_soa )
+    KOKKOS_INLINE_FUNCTION
+    static constexpr std::size_t span( std::size_t num_soa )
     {
-        return KokkosDataType<T, VectorLength, Stride>::createLayout( num_soa );
+        constexpr auto member_size =
+            sizeof( T ) / sizeof( std::remove_all_extents_t<T> );
+        return num_soa == 0
+                   ? 0
+                   : ( num_soa - 1 ) * Stride + VectorLength * member_size;
+    }
+
+    template <std::size_t... D, class... Indices>
+    KOKKOS_FORCEINLINE_FUNCTION static constexpr std::size_t
+    offset( std::index_sequence<D...>, [[maybe_unused]] std::size_t num_soa,
+            std::size_t s, std::size_t a, Indices... indices )
+    {
+#ifdef KOKKOS_ENABLE_DEBUG_BOUNDS_CHECK
+        constexpr auto extents = createExtents( 0, axes{} );
+        if ( !( s < num_soa && a < VectorLength &&
+                ( ( indices < extents[D + 2] ) && ... ) ) )
+            Kokkos::abort( "Cabana::Slice index out of bounds" );
+#endif
+        constexpr auto strides = createStrides();
+        return s * Stride + a +
+               ( std::size_t{ 0 } + ... + ( indices * strides[D + 2] ) );
+    }
+
+    KOKKOS_INLINE_FUNCTION
+    static constexpr std::size_t extent( std::size_t num_soa, std::size_t d )
+    {
+        const auto extents = createExtents( num_soa, axes{} );
+        return d < view_rank ? extents[d] : 1;
+    }
+
+    KOKKOS_INLINE_FUNCTION
+    static constexpr std::size_t stride( std::size_t d )
+    {
+        constexpr auto strides = createStrides();
+        return d < view_rank ? strides[d] : 0;
+    }
+
+    KOKKOS_INLINE_FUNCTION
+    static array_layout createLayout( std::size_t num_soa )
+    {
+        const auto extents = createExtents( num_soa, axes{} );
+        constexpr auto strides = createStrides();
+        array_layout layout;
+        for ( std::size_t d = 0; d < view_rank; ++d )
+        {
+            layout.dimension[d] = extents[d];
+            layout.stride[d] = strides[d];
+        }
+        return layout;
+    }
+
+  private:
+    template <std::size_t... D>
+    KOKKOS_INLINE_FUNCTION static constexpr auto
+    createExtents( std::size_t num_soa, std::index_sequence<D...> )
+    {
+        return Kokkos::Array<std::size_t, view_rank>{ num_soa, VectorLength,
+                                                      std::extent_v<T, D>... };
+    }
+
+    KOKKOS_INLINE_FUNCTION
+    static constexpr auto createStrides()
+    {
+        constexpr auto extents = createExtents( 0, axes{} );
+        Kokkos::Array<std::size_t, view_rank> strides{ Stride, 1 };
+        // The lane is adjacent, followed by the member axes in reverse order.
+        std::size_t step = VectorLength;
+        for ( std::size_t d = view_rank; d > 2; --d )
+        {
+            strides[d - 1] = step;
+            step *= extents[d - 1];
+        }
+        return strides;
     }
 };
-
-//---------------------------------------------------------------------------//
 
 //! \endcond
 } // end namespace Impl
@@ -500,6 +168,10 @@ template <typename DataType, typename MemorySpace, typename MemoryAccessType,
           int VectorLength, int Stride>
 class Slice
 {
+    using storage_view =
+        Kokkos::View<std::remove_all_extents_t<DataType>*, MemorySpace,
+                     typename MemoryAccessType::kokkos_memory_traits>;
+
   public:
     // Ensure the vector length is valid.
     static_assert( Impl::IsVectorLengthValid<VectorLength>::value,
@@ -546,11 +218,14 @@ class Slice
     //! Kokkos view type.
     using kokkos_view =
         Kokkos::View<typename view_wrapper::data_type,
-                     typename view_wrapper::cabana_layout, MemorySpace,
+                     typename view_wrapper::array_layout, MemorySpace,
                      typename MemoryAccessType::kokkos_memory_traits>;
 
+    //! Member type, including the array extents.
+    using member_data_type = DataType;
+
     //! View reference type alias.
-    using reference_type = typename kokkos_view::reference_type;
+    using reference_type = typename storage_view::reference_type;
     //! View value type alias.
     using value_type = typename kokkos_view::value_type;
     //! View pointer type alias.
@@ -592,6 +267,7 @@ class Slice
     */
     Slice()
         : _size( 0 )
+        , _num_soa( 0 )
     {
     }
 
@@ -604,8 +280,9 @@ class Slice
     */
     Slice( const pointer_type data, const size_type size,
            const size_type num_soa, const std::string& label = "" )
-        : _view( data, view_wrapper::createLayout( num_soa ) )
+        : _storage( data, view_wrapper::span( num_soa ) )
         , _size( size )
+        , _num_soa( num_soa )
     {
         std::strcpy( _label, label.c_str() );
     }
@@ -619,8 +296,9 @@ class Slice
     */
     template <class MAT>
     Slice( const Slice<DataType, MemorySpace, MAT, VectorLength, Stride>& rhs )
-        : _view( rhs._view )
+        : _storage( rhs._storage )
         , _size( rhs._size )
+        , _num_soa( rhs._num_soa )
     {
         std::strcpy( _label, rhs._label );
     }
@@ -638,8 +316,9 @@ class Slice
     Slice& operator=(
         const Slice<DataType, MemorySpace, MAT, VectorLength, Stride>& rhs )
     {
-        _view = rhs._view;
+        _storage = rhs._storage;
         _size = rhs._size;
+        _num_soa = rhs._num_soa;
         std::strcpy( _label, rhs._label );
         return *this;
     }
@@ -663,7 +342,7 @@ class Slice
       \return The number of structs-of-arrays in the container.
     */
     KOKKOS_INLINE_FUNCTION
-    size_type numSoA() const { return _view.extent( 0 ); }
+    size_type numSoA() const { return _num_soa; }
 
     /*!
       \brief Get the size of the data array at a given struct member index.
@@ -675,7 +354,7 @@ class Slice
     {
         // Check if this is not the last struct index.
         // If it isn't, the data array is guaranteed to be full.
-        if ( static_cast<size_type>( s ) < _view.extent( 0 ) - 1 )
+        if ( _num_soa > 0 && s < _num_soa - 1 )
         {
             return vector_length;
         }
@@ -701,7 +380,8 @@ class Slice
                                 reference_type>::type
         access( const size_type s, const size_type a ) const
     {
-        return _view( s, a );
+        return _storage( view_wrapper::offset( typename view_wrapper::axes{},
+                                               _num_soa, s, a ) );
     }
 
     //! 2d access for  Rank 1
@@ -712,7 +392,8 @@ class Slice
                                 reference_type>::type
         access( const size_type s, const size_type a, const size_type d0 ) const
     {
-        return _view( s, a, d0 );
+        return _storage( view_wrapper::offset( typename view_wrapper::axes{},
+                                               _num_soa, s, a, d0 ) );
     }
 
     //! 2d access for  Rank 2
@@ -724,7 +405,8 @@ class Slice
         access( const size_type s, const size_type a, const size_type d0,
                 const size_type d1 ) const
     {
-        return _view( s, a, d0, d1 );
+        return _storage( view_wrapper::offset( typename view_wrapper::axes{},
+                                               _num_soa, s, a, d0, d1 ) );
     }
 
     //! 2d access for  Rank 3
@@ -736,7 +418,8 @@ class Slice
         access( const size_type s, const size_type a, const size_type d0,
                 const size_type d1, const size_type d2 ) const
     {
-        return _view( s, a, d0, d1, d2 );
+        return _storage( view_wrapper::offset( typename view_wrapper::axes{},
+                                               _num_soa, s, a, d0, d1, d2 ) );
     }
 
     // ------------
@@ -796,7 +479,7 @@ class Slice
       \return A raw pointer to the data for this slice.
     */
     KOKKOS_INLINE_FUNCTION
-    pointer_type data() const { return _view.data(); }
+    pointer_type data() const { return _storage.data(); }
 
     /*!
       \brief Get the rank of the raw data for this slice. This includes
@@ -805,7 +488,7 @@ class Slice
       \return The rank of the data for this slice.
     */
     KOKKOS_INLINE_FUNCTION
-    constexpr size_type viewRank() const { return _view.rank; }
+    constexpr size_type viewRank() const { return view_wrapper::view_rank; }
 
     /*!
       \brief Get the extent of a given raw slice data dimension. This includes
@@ -815,7 +498,10 @@ class Slice
       \return The extent of the given member data dimension.
     */
     KOKKOS_INLINE_FUNCTION
-    size_type extent( const size_type d ) const { return _view.extent( d ); }
+    size_type extent( const size_type d ) const
+    {
+        return view_wrapper::extent( _num_soa, d );
+    }
 
     /*!
       \brief Get the stride of a given raw slice dimension. This includes the
@@ -824,21 +510,26 @@ class Slice
       \return The stride of the given member data dimension.
     */
     KOKKOS_INLINE_FUNCTION
-    size_type stride( const size_type d ) const { return _view.stride( d ); }
+    size_type stride( const size_type d ) const
+    {
+        return view_wrapper::stride( d );
+    }
 
     /*!
-      \brief Get the underlying Kokkos View managing the slice data.
+      \brief Get an unmanaged multidimensional View of the slice data.
     */
     KOKKOS_INLINE_FUNCTION
-    kokkos_view view() const { return _view; }
+    kokkos_view view() const
+    {
+        return kokkos_view( data(), view_wrapper::createLayout( _num_soa ) );
+    }
 
   private:
-    // The data view. This view is unmanaged and has access traits specified
-    // by the template parameters of this class.
-    kokkos_view _view;
+    storage_view _storage;
 
     // Number of tuples in the slice.
     size_type _size;
+    size_type _num_soa;
 
     // Slice label.
     char _label[max_label_length];

@@ -355,6 +355,32 @@ TEST( Slice, API ) { apiTest( 35 ); }
 // Test with an even multiple of the vector_length; see #836
 TEST( Slice, API_multiple ) { apiTest( 48 ); }
 
+TEST( Slice, API_boundaries )
+{
+    for ( const int size : { 0, 15, 16, 17 } )
+        apiTest( size );
+}
+
+TEST( Slice, FillLeavesAdjacentMember )
+{
+    using Members = Cabana::MemberTypes<int[2], int>;
+    Cabana::AoSoA<Members, TEST_MEMSPACE, 16> aosoa( "aosoa", 17 );
+    auto field = Cabana::slice<0>( aosoa );
+    auto adjacent = Cabana::slice<1>( aosoa );
+    Cabana::deep_copy( adjacent, 7 );
+    Cabana::deep_copy( field, 3 );
+
+    auto host = Cabana::create_mirror_view_and_copy( Kokkos::HostSpace(), aosoa );
+    auto host_field = Cabana::slice<0>( host );
+    auto host_adjacent = Cabana::slice<1>( host );
+    for ( std::size_t i = 0; i < host.size(); ++i )
+    {
+        EXPECT_EQ( host_field( i, 0 ), 3 );
+        EXPECT_EQ( host_field( i, 1 ), 3 );
+        EXPECT_EQ( host_adjacent( i ), 7 );
+    }
+}
+
 //---------------------------------------------------------------------------//
 TEST( Slice, RandomAccess ) { randomAccessTest(); }
 
