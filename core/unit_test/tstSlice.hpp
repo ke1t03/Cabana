@@ -370,7 +370,8 @@ TEST( Slice, FillLeavesAdjacentMember )
     Cabana::deep_copy( adjacent, 7 );
     Cabana::deep_copy( field, 3 );
 
-    auto host = Cabana::create_mirror_view_and_copy( Kokkos::HostSpace(), aosoa );
+    auto host =
+        Cabana::create_mirror_view_and_copy( Kokkos::HostSpace(), aosoa );
     auto host_field = Cabana::slice<0>( host );
     auto host_adjacent = Cabana::slice<1>( host );
     for ( std::size_t i = 0; i < host.size(); ++i )
