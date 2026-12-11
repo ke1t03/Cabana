@@ -169,13 +169,15 @@ auto kokkosBinSort( KeyViewType keys, Comparator comp,
     using memory_space = typename KeyViewType::memory_space;
     static_assert( is_accessible_from<memory_space, ExecutionSpace>{}, "" );
 
-    Kokkos::BinSort<KeyViewType, Comparator> bin_sort( keys, begin, end, comp,
-                                                       sort_within_bins );
+    using bin_data_type = BinningData<memory_space>;
+    Kokkos::BinSort<KeyViewType, Comparator, typename KeyViewType::device_type,
+                    typename bin_data_type::size_type>
+        bin_sort( keys, begin, end, comp, sort_within_bins );
     bin_sort.create_permute_vector();
 
-    return BinningData<memory_space>( begin, end, bin_sort.get_bin_count(),
-                                      bin_sort.get_bin_offsets(),
-                                      bin_sort.get_permute_vector() );
+    return bin_data_type( begin, end, bin_sort.get_bin_count(),
+                          bin_sort.get_bin_offsets(),
+                          bin_sort.get_permute_vector() );
 }
 
 //---------------------------------------------------------------------------//
@@ -213,6 +215,27 @@ keyMinMax( KeyViewType keys, const std::size_t begin, const std::size_t end )
 }
 
 //---------------------------------------------------------------------------//
+struct EqualKeyBinOp
+{
+    int num_bin;
+
+    KOKKOS_INLINE_FUNCTION int max_bins() const { return num_bin; }
+
+    template <class ViewType>
+    KOKKOS_INLINE_FUNCTION int bin( const ViewType&, std::size_t ) const
+    {
+        return 0;
+    }
+
+    template <class ViewType>
+    KOKKOS_INLINE_FUNCTION bool operator()( const ViewType&, std::size_t,
+                                            std::size_t ) const
+    {
+        return false;
+    }
+};
+
+//---------------------------------------------------------------------------//
 //! Sort an AoSoA over a subset of its range using the given Kokkos View of
 //! keys.
 template <class KeyViewType,
@@ -224,6 +247,15 @@ auto kokkosBinSort1d( KeyViewType keys, const int nbin,
     // Find the minimum and maximum key values.
     auto key_bounds =
         Impl::keyMinMax<KeyViewType, ExecutionSpace>( keys, begin, end );
+
+    if constexpr ( std::is_floating_point_v<
+                       typename KeyViewType::non_const_value_type> )
+    {
+        if ( key_bounds.min_val == key_bounds.max_val )
+            // Preserve BinOp1D's extra bin for the upper endpoint.
+            return kokkosBinSort<KeyViewType, EqualKeyBinOp, ExecutionSpace>(
+                keys, EqualKeyBinOp{ nbin + 1 }, false, begin, end );
+    }
 
     // Create a sorting comparator.
     Kokkos::BinOp1D<KeyViewType> comp( nbin, key_bounds.min_val,
@@ -262,9 +294,8 @@ auto sortByKeyWithComparator(
     typename std::enable_if<( Kokkos::is_view<KeyViewType>::value ),
                             int>::type* = 0 )
 {
-    auto bin_data = Impl::kokkosBinSort<KeyViewType, ExecutionSpace>(
+    return Impl::kokkosBinSort<KeyViewType, Comparator, ExecutionSpace>(
         keys, comp, true, begin, end );
-    return bin_data.permuteVector();
 }
 
 //---------------------------------------------------------------------------//
@@ -288,8 +319,8 @@ auto sortByKeyWithComparator(
     typename std::enable_if<( Kokkos::is_view<KeyViewType>::value ),
                             int>::type* = 0 )
 {
-    Impl::kokkosBinSort<KeyViewType, ExecutionSpace>( keys, comp, true, 0,
-                                                      keys.extent( 0 ) );
+    return sortByKeyWithComparator<KeyViewType, Comparator, ExecutionSpace>(
+        keys, comp, 0, keys.extent( 0 ) );
 }
 
 //---------------------------------------------------------------------------//
@@ -316,8 +347,8 @@ auto binByKeyWithComparator(
     typename std::enable_if<( Kokkos::is_view<KeyViewType>::value ),
                             int>::type* = 0 )
 {
-    return Impl::kokkosBinSort<KeyViewType, ExecutionSpace>( keys, comp, false,
-                                                             begin, end );
+    return Impl::kokkosBinSort<KeyViewType, Comparator, ExecutionSpace>(
+        keys, comp, false, begin, end );
 }
 
 //---------------------------------------------------------------------------//
@@ -344,8 +375,8 @@ auto binByKeyWithComparator(
     typename std::enable_if<( Kokkos::is_view<KeyViewType>::value ),
                             int>::type* = 0 )
 {
-    return Impl::kokkosBinSort<KeyViewType, ExecutionSpace>(
-        keys, comp, false, 0, keys.extent( 0 ) );
+    return binByKeyWithComparator<KeyViewType, Comparator, ExecutionSpace>(
+        keys, comp, 0, keys.extent( 0 ) );
 }
 
 //---------------------------------------------------------------------------//
@@ -657,7 +688,7 @@ void permute(
 
 //---------------------------------------------------------------------------//
 /*!
-  \brief Given binning data permute a View.
+  \brief Given binning data permute a rank-1 or rank-2 View.
 
   \tparam BinningDataType The binning data type.
 
@@ -680,20 +711,21 @@ void permute(
     auto begin = binning_data.rangeBegin();
     auto end = binning_data.rangeEnd();
 
-    // Get the number of components (1 for View).
-    std::size_t num_comp = 1;
-    for ( std::size_t d = 1; d < view.rank; ++d )
-        num_comp *= view.extent( d );
+    const auto num_comp = ViewType::rank == 1 ? 1 : view.extent( 1 );
 
     Kokkos::View<typename ViewType::value_type**, MemorySpace> scratch(
         Kokkos::ViewAllocateWithoutInitializing( "scratch" ), end - begin,
         num_comp );
 
-    auto permute_to_scratch = KOKKOS_LAMBDA( const std::size_t i )
+    auto permute_to_scratch = [binning_data, begin, num_comp, scratch,
+                               view] KOKKOS_FUNCTION( const std::size_t i )
     {
         auto permute_i = binning_data.permutation( i - begin );
-        for ( std::size_t n = 0; n < num_comp; ++n )
-            scratch( i - begin, n ) = view( permute_i, n );
+        if constexpr ( ViewType::rank == 1 )
+            scratch( i - begin, 0 ) = view( permute_i );
+        else
+            for ( std::size_t n = 0; n < num_comp; ++n )
+                scratch( i - begin, n ) = view( permute_i, n );
     };
     auto policy =
         Kokkos::RangePolicy<typename BinningDataType::execution_space>( begin,
@@ -702,10 +734,14 @@ void permute(
                           permute_to_scratch );
     Kokkos::fence();
 
-    auto copy_back = KOKKOS_LAMBDA( const std::size_t i )
+    auto copy_back =
+        [begin, num_comp, scratch, view] KOKKOS_FUNCTION( const std::size_t i )
     {
-        for ( std::size_t n = 0; n < num_comp; ++n )
-            view( i, n ) = scratch( i - begin, n );
+        if constexpr ( ViewType::rank == 1 )
+            view( i ) = scratch( i - begin, 0 );
+        else
+            for ( std::size_t n = 0; n < num_comp; ++n )
+                view( i, n ) = scratch( i - begin, n );
     };
     Kokkos::parallel_for( "Cabana::kokkosBinSort::copy_back", policy,
                           copy_back );

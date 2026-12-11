@@ -731,5 +731,76 @@ TEST( Sort, BinByMemberDataOnly ) { testBinBySliceDataOnly(); }
 TEST( Sort, SortByKeySlice ) { testSortByKeySlice(); }
 
 //---------------------------------------------------------------------------//
+TEST( Sort, SortAndBinByKeyWithComparator )
+{
+    Kokkos::View<int*, TEST_MEMSPACE> keys( "keys", 4 );
+    auto host = Kokkos::create_mirror_view( keys );
+    host( 0 ) = 3;
+    host( 1 ) = 2;
+    host( 2 ) = 1;
+    host( 3 ) = 0;
+    Kokkos::deep_copy( keys, host );
+
+    Kokkos::BinOp1D<decltype( keys )> comparator( 3, 0, 3 );
+    auto sorted = Cabana::sortByKeyWithComparator( keys, comparator );
+    auto binned = Cabana::binByKeyWithComparator( keys, comparator );
+    auto sorted_subset =
+        Cabana::sortByKeyWithComparator( keys, comparator, 1, 3 );
+    auto binned_subset =
+        Cabana::binByKeyWithComparator( keys, comparator, 1, 3 );
+
+    Cabana::permute( sorted_subset, keys );
+    Kokkos::deep_copy( host, keys );
+    EXPECT_EQ( host( 0 ), 3 );
+    EXPECT_EQ( host( 1 ), 1 );
+    EXPECT_EQ( host( 2 ), 2 );
+    EXPECT_EQ( host( 3 ), 0 );
+
+    Cabana::permute( binned_subset, keys );
+    Cabana::permute( sorted, keys );
+    Kokkos::deep_copy( host, keys );
+    for ( int i = 0; i < 4; ++i )
+        EXPECT_EQ( host( i ), i );
+
+    Cabana::permute( binned, keys );
+    Kokkos::deep_copy( host, keys );
+    for ( int i = 0; i < 4; ++i )
+        EXPECT_EQ( host( i ), 3 - i );
+}
+
+//---------------------------------------------------------------------------//
+void testEqualFloatingPointKeys()
+{
+    Kokkos::View<double*, TEST_MEMSPACE> keys( "keys", 3 );
+    Kokkos::deep_copy( keys, 2.0 );
+
+    auto sorted = Cabana::sortByKey( keys, 1, 2 );
+    auto binned = Cabana::binByKey( keys, 2 );
+
+    EXPECT_EQ( sorted.rangeBegin(), 1u );
+    EXPECT_EQ( sorted.rangeEnd(), 2u );
+    ASSERT_EQ( binned.numBin(), 3 );
+
+    Kokkos::View<std::size_t[4], TEST_MEMSPACE> result( "result" );
+    Kokkos::parallel_for(
+        "check equal keys", Kokkos::RangePolicy<TEST_EXECSPACE>( 0, 1 ),
+        KOKKOS_LAMBDA( const int ) {
+            result( 0 ) = sorted.permutation( 0 );
+            result( 1 ) = binned.binSize( 0 );
+            result( 2 ) = binned.binSize( 1 );
+            result( 3 ) = binned.binOffset( 2 );
+        } );
+    auto host =
+        Kokkos::create_mirror_view_and_copy( Kokkos::HostSpace(), result );
+    EXPECT_EQ( host( 0 ), 1u );
+    EXPECT_EQ( host( 1 ), 3u );
+    EXPECT_EQ( host( 2 ), 0u );
+    EXPECT_EQ( host( 3 ), 3u );
+}
+
+//---------------------------------------------------------------------------//
+TEST( Sort, EqualFloatingPointKeys ) { testEqualFloatingPointKeys(); }
+
+//---------------------------------------------------------------------------//
 
 } // end namespace Test
