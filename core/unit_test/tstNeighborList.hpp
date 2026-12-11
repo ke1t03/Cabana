@@ -325,6 +325,45 @@ void testNeighborView()
 }
 
 //---------------------------------------------------------------------------//
+template <std::size_t Dim, class AlgorithmTag, class LayoutTag, class BuildTag>
+void testFloatVerletList( int expected_first, int expected_second )
+{
+    Kokkos::View<float**, TEST_MEMSPACE> positions( "positions", 3, Dim );
+    auto host_positions = Kokkos::create_mirror_view( positions );
+    Kokkos::Array<float, Dim> grid_min, grid_max;
+    for ( std::size_t d = 0; d < Dim; ++d )
+    {
+        grid_min[d] = 0.0f;
+        grid_max[d] = 4.0f;
+        host_positions( 0, d ) = 0.5f;
+        host_positions( 1, d ) = 0.5f;
+        host_positions( 2, d ) = 3.5f;
+    }
+    host_positions( 1, Dim - 1 ) = 1.0f;
+    Kokkos::deep_copy( positions, host_positions );
+
+    auto list = Cabana::createVerletList<AlgorithmTag, LayoutTag, BuildTag>(
+        positions, 0, positions.extent( 0 ), 1.0f, 1.0f, grid_min, grid_max );
+    Kokkos::View<int* [2], TEST_MEMSPACE> result( "neighbors", 3 );
+    Kokkos::parallel_for(
+        "check float neighbors", Kokkos::RangePolicy<TEST_EXECSPACE>( 0, 3 ),
+        KOKKOS_LAMBDA( const int i ) {
+            using Interface = Cabana::NeighborList<decltype( list )>;
+            result( i, 0 ) = Interface::numNeighbor( list, i );
+            if ( result( i, 0 ) > 0 )
+                result( i, 1 ) = Interface::getNeighbor( list, i, 0 );
+        } );
+    auto host =
+        Kokkos::create_mirror_view_and_copy( Kokkos::HostSpace(), result );
+    EXPECT_EQ( host( 0, 0 ), expected_first );
+    EXPECT_EQ( host( 0, 1 ), 1 );
+    EXPECT_EQ( host( 1, 0 ), expected_second );
+    if ( expected_second > 0 )
+        EXPECT_EQ( host( 1, 1 ), 0 );
+    EXPECT_EQ( host( 2, 0 ), 0 );
+}
+
+//---------------------------------------------------------------------------//
 template <class LayoutTag>
 void testNeighborHistogram()
 {
@@ -623,6 +662,16 @@ TEST( VerletList, View2d )
     testNeighborView<2, Cabana::VerletLayoutCSR>();
 #endif
     testNeighborView<2, Cabana::VerletLayout2D>();
+}
+
+TEST( VerletList, FloatPositions )
+{
+#ifndef KOKKOS_ENABLE_OPENMPTARGET
+    testFloatVerletList<2, Cabana::HalfNeighborTag, Cabana::VerletLayoutCSR,
+                        Cabana::TeamVectorOpTag>( 1, 0 );
+#endif
+    testFloatVerletList<3, Cabana::FullNeighborTag, Cabana::VerletLayout2D,
+                        Cabana::TeamOpTag>( 1, 1 );
 }
 //---------------------------------------------------------------------------//
 
