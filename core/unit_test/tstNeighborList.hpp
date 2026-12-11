@@ -351,8 +351,7 @@ void testNeighborHistogram()
         // 122 is the number of neighbors expected for a full spherical shell
         // with characteristic ratio (cutoff / dx) = 3
         double bin_max[10] = { 12, 24, 36, 48, 61, 73, 85, 97, 109, 122 };
-        // This is the direct copied output (zeros due to fixed spacing).
-        double bin_count[10] = { 32, 72, 24, 152, 120, 168, 0, 216, 0, 152 };
+        double bin_count[10] = { 32, 72, 24, 152, 120, 168, 0, 216, 0, 216 };
 
         for ( int i = 0; i < num_bin; ++i )
         {
@@ -370,8 +369,7 @@ void testNeighborHistogram()
             Kokkos::create_mirror_view_and_copy( Kokkos::HostSpace(), nhist );
 
         double bin_max[5] = { 24, 48, 73, 97, 122 };
-        // This is the direct copied output.
-        double bin_count[5] = { 104, 176, 288, 216, 152 };
+        double bin_count[5] = { 104, 176, 288, 216, 216 };
         for ( int i = 0; i < num_bin; ++i )
         {
             EXPECT_EQ( bin_max[i], host_histogram( i, 0 ) );

@@ -25,6 +25,7 @@
 #include <Kokkos_Profiling_ScopedRegion.hpp>
 #include <Kokkos_Sort.hpp>
 
+#include <limits>
 #include <type_traits>
 
 namespace Cabana
@@ -170,7 +171,8 @@ auto kokkosBinSort( KeyViewType keys, Comparator comp,
     static_assert( is_accessible_from<memory_space, ExecutionSpace>{}, "" );
 
     using bin_data_type = BinningData<memory_space>;
-    Kokkos::BinSort<KeyViewType, Comparator, typename KeyViewType::device_type,
+    using device_type = Kokkos::Device<ExecutionSpace, memory_space>;
+    Kokkos::BinSort<KeyViewType, Comparator, device_type,
                     typename bin_data_type::size_type>
         bin_sort( keys, begin, end, comp, sort_within_bins );
     bin_sort.create_permute_vector();
@@ -215,23 +217,30 @@ keyMinMax( KeyViewType keys, const std::size_t begin, const std::size_t end )
 }
 
 //---------------------------------------------------------------------------//
-struct EqualKeyBinOp
+struct ScaledBinOp
 {
     int num_bin;
+    double min_key;
+    double range;
+    double scale;
 
-    KOKKOS_INLINE_FUNCTION int max_bins() const { return num_bin; }
+    KOKKOS_INLINE_FUNCTION int max_bins() const { return num_bin + 1; }
 
     template <class ViewType>
-    KOKKOS_INLINE_FUNCTION int bin( const ViewType&, std::size_t ) const
+    KOKKOS_INLINE_FUNCTION int bin( const ViewType& keys, std::size_t i ) const
     {
-        return 0;
+        if ( range == 0 )
+            return 0;
+        return static_cast<int>(
+            ( ( scale * static_cast<double>( keys( i ) ) - min_key ) / range ) *
+            num_bin );
     }
 
     template <class ViewType>
-    KOKKOS_INLINE_FUNCTION bool operator()( const ViewType&, std::size_t,
-                                            std::size_t ) const
+    KOKKOS_INLINE_FUNCTION bool operator()( const ViewType& keys, std::size_t i,
+                                            std::size_t j ) const
     {
-        return false;
+        return keys( i ) < keys( j );
     }
 };
 
@@ -251,10 +260,20 @@ auto kokkosBinSort1d( KeyViewType keys, const int nbin,
     if constexpr ( std::is_floating_point_v<
                        typename KeyViewType::non_const_value_type> )
     {
-        if ( key_bounds.min_val == key_bounds.max_val )
-            // Preserve BinOp1D's extra bin for the upper endpoint.
-            return kokkosBinSort<KeyViewType, EqualKeyBinOp, ExecutionSpace>(
-                keys, EqualKeyBinOp{ nbin + 1 }, false, begin, end );
+        const double min_key = key_bounds.min_val;
+        const double max_key = key_bounds.max_val;
+        const double largest = std::numeric_limits<double>::max();
+        const bool wide_range =
+            min_key < 0 && max_key > 0 && max_key > largest + min_key;
+        const double scale = wide_range ? 0.5 : 1.0;
+        const double range = scale * max_key - scale * min_key;
+        // Normalize before multiplying if the range or the bin multiplier
+        // would overflow in BinOp1D.
+        if ( wide_range || range <= nbin / largest )
+            return kokkosBinSort<KeyViewType, ScaledBinOp, ExecutionSpace>(
+                keys, ScaledBinOp{ nbin, scale * min_key, range, scale },
+                sort_within_bins && key_bounds.min_val != key_bounds.max_val,
+                begin, end );
     }
 
     // Create a sorting comparator.

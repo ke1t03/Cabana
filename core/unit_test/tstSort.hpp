@@ -16,6 +16,8 @@
 
 #include <gtest/gtest.h>
 
+#include <limits>
+
 namespace Test
 {
 //---------------------------------------------------------------------------//
@@ -800,6 +802,32 @@ void testEqualFloatingPointKeys()
 
 //---------------------------------------------------------------------------//
 TEST( Sort, EqualFloatingPointKeys ) { testEqualFloatingPointKeys(); }
+
+//---------------------------------------------------------------------------//
+TEST( Sort, ExtremeFloatingPointRanges )
+{
+    Kokkos::View<double*, TEST_MEMSPACE> keys( "keys", 4 );
+    auto host = Kokkos::create_mirror_view( keys );
+    const double largest = std::numeric_limits<double>::max();
+    const double small = std::numeric_limits<double>::min() / 8;
+
+    for ( const double range : { largest, small } )
+    {
+        host( 0 ) = range;
+        host( 1 ) = -range;
+        host( 2 ) = range / 2;
+        host( 3 ) = 0;
+        Kokkos::deep_copy( keys, host );
+
+        auto sorted = Cabana::sortByKey( keys );
+        Cabana::permute( sorted, keys );
+        Kokkos::deep_copy( host, keys );
+        EXPECT_EQ( host( 0 ), -range );
+        EXPECT_EQ( host( 1 ), 0 );
+        EXPECT_EQ( host( 2 ), range / 2 );
+        EXPECT_EQ( host( 3 ), range );
+    }
+}
 
 //---------------------------------------------------------------------------//
 

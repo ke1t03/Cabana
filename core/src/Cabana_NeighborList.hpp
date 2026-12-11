@@ -322,6 +322,9 @@ neighborHistogram( ExecutionSpace exec_space, const std::size_t num_particles,
         // Wait to cast back to int to get the actual bin edge.
         histogram( b, 0 ) = static_cast<int>( ( b + 1 ) * bin_width );
         histogram( b, 1 ) = bin_data.binSize( b );
+        // BinSort places the upper endpoint in an additional bin.
+        if ( b == num_bin - 1 )
+            histogram( b, 1 ) += bin_data.binSize( num_bin );
     };
     Kokkos::RangePolicy<ExecutionSpace> bin_policy( exec_space, 0, num_bin );
     Kokkos::parallel_for( "Cabana::NeighborList::neighborHistogram", bin_policy,
