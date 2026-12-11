@@ -1,5 +1,20 @@
 # Cabana
 
+This fork is distributed as the `CabanaFork` CMake package. To use an
+installed copy, add its install prefix to `CMAKE_PREFIX_PATH` and use:
+
+```cmake
+find_package(CabanaFork 0.8.0.1 CONFIG REQUIRED)
+target_link_libraries(my_target PRIVATE Cabana::Core)
+```
+
+Use a separate install prefix for each Cabana distribution on the same system.
+
+Fork releases use tags of the form `v<version>`, starting with `v0.8.0.1`.
+The first three version numbers match the upstream version; the final number
+tracks changes in this fork. A version request accepts newer revisions in the
+same upstream major and minor series.
+
 Cabana is a performance portable library for particle-based simulations.
 Applications include, but are not limited to, molecular dynamics (MD) with
 short- and/or long-range atomic interactions; various flavors of particle-in-cell

@@ -14,7 +14,7 @@
 cmake_minimum_required(VERSION 3.16)
 project(Cabana_HelloWorld)
 if(NOT TARGET Cabana::Core)
-  find_package(Cabana)
+  find_package(CabanaFork CONFIG REQUIRED)
 endif()
 
 add_executable(HelloWorld hello_world.cpp)

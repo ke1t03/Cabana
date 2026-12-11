@@ -15,7 +15,7 @@
 cmake_minimum_required(VERSION 3.22)
 
 project(Cabana LANGUAGES CXX)
-set(PROJECT_VERSION "0.8.0")
+set(PROJECT_VERSION "0.8.0.1")
 
 # If the user doesn't provide a build type default to release
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CXX_FLAGS)
@@ -28,7 +28,7 @@ option(CMAKE_VERBOSE_MAKEFILE "Generate verbose Makefiles" OFF)
 
 # use gnu standard install directories
 include(GNUInstallDirs)
-set(Cabana_INSTALL_PACKAGEDIR "${CMAKE_INSTALL_DATADIR}/cmake/Cabana" CACHE PATH "Install location of CMake target files")
+set(Cabana_INSTALL_PACKAGEDIR "${CMAKE_INSTALL_DATADIR}/cmake/CabanaFork" CACHE PATH "Install location of CMake target files")
 
 include(FeatureSummary)
 
@@ -280,13 +280,15 @@ endif()
 ##---------------------------------------------------------------------------##
 ## Package Configuration
 ##---------------------------------------------------------------------------##
-write_basic_package_version_file("CabanaConfigVersion.cmake"
-  VERSION ${PROJECT_VERSION} COMPATIBILITY SameMajorVersion)
+write_basic_package_version_file("CabanaForkConfigVersion.cmake"
+  VERSION ${PROJECT_VERSION} COMPATIBILITY SameMinorVersion)
 
 configure_file(${CMAKE_CURRENT_SOURCE_DIR}/cmake/CabanaConfig.cmakein
-  ${CMAKE_CURRENT_BINARY_DIR}/CabanaConfig.cmake @ONLY)
+  ${CMAKE_CURRENT_BINARY_DIR}/CabanaForkConfig.cmake @ONLY)
 
-install(FILES "${CMAKE_CURRENT_BINARY_DIR}/CabanaConfig.cmake" "${CMAKE_CURRENT_BINARY_DIR}/CabanaConfigVersion.cmake"
+install(FILES
+  "${CMAKE_CURRENT_BINARY_DIR}/CabanaForkConfig.cmake"
+  "${CMAKE_CURRENT_BINARY_DIR}/CabanaForkConfigVersion.cmake"
   DESTINATION ${Cabana_INSTALL_PACKAGEDIR})
 
 ##---------------------------------------------------------------------------##
